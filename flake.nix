@@ -10,7 +10,11 @@
   };
 
   outputs =
-    { nixpkgs, fenix, ... }:
+    {
+      nixpkgs,
+      fenix,
+      ...
+    }:
     let
       systems = [
         "x86_64-linux"
@@ -22,9 +26,27 @@
         f:
         nixpkgs.lib.genAttrs systems (
           system:
-          f {
+          let
             pkgs = nixpkgs.legacyPackages.${system};
+            runBuild =
+              build:
+              pkgs.writeShellApplication {
+                name = "script.${build.name}";
+                runtimeInputs = [
+                  build
+                ];
+                text = ''
+                  echo 'Building .#scripts.${system}.${build.name}'
+                  nix build --no-link '.#scripts.${system}.${build.name}'
+                '';
+              };
+          in
+          f {
+            inherit pkgs;
             fenixPkgs = fenix.packages.${system};
+            scripts = {
+              e2e = runBuild ((import ./e2e/main.nix) { inherit pkgs; });
+            };
           }
         );
       toolchainFor =
@@ -40,7 +62,11 @@
     in
     {
       packages = forAllSystems (
-        { pkgs, fenixPkgs }:
+        {
+          pkgs,
+          fenixPkgs,
+          ...
+        }:
         let
           toolchain = toolchainFor fenixPkgs;
           rustPlatform = pkgs.makeRustPlatform {
@@ -69,7 +95,7 @@
       );
 
       devShells = forAllSystems (
-        { pkgs, fenixPkgs }:
+        { pkgs, fenixPkgs, ... }:
         {
           default = pkgs.mkShell {
             packages = [
@@ -81,5 +107,7 @@
       );
 
       formatter = forAllSystems ({ pkgs, ... }: pkgs.nixfmt-rfc-style);
+
+      scripts = forAllSystems ({ scripts, ... }: scripts);
     };
 }
