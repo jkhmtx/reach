@@ -8,4 +8,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+clap.workspace = true
 reach-core.workspace = true
+
+[dev-dependencies]
+assertables.workspace = true

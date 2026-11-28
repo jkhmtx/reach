@@ -1,3 +1,0 @@
-mod helper;
-
-fn main() {}

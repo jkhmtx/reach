@@ -9,75 +9,46 @@
     };
   };
 
-  outputs =
-    {
-      nixpkgs,
-      fenix,
-      ...
-    }:
-    let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "x86_64-darwin"
-        "aarch64-darwin"
-      ];
-      forAllSystems =
-        f:
-        nixpkgs.lib.genAttrs systems (
-          system:
-          let
-            pkgs = nixpkgs.legacyPackages.${system};
-            runBuild =
-              build:
-              pkgs.writeShellApplication {
-                name = "script.${build.name}";
-                runtimeInputs = [
-                  build
-                ];
-                text = ''
-                  echo 'Building .#scripts.${system}.${build.name}'
-                  nix build --no-link '.#scripts.${system}.${build.name}'
-                '';
-              };
-          in
-          f {
-            inherit pkgs;
-            fenixPkgs = fenix.packages.${system};
-            scripts = {
-              e2e = runBuild ((import ./e2e/main.nix) { inherit pkgs; });
-            };
-          }
-        );
-      toolchainFor =
-        fenixPkgs:
-        fenixPkgs.stable.withComponents [
-          "cargo"
-          "clippy"
-          "rust-src"
-          "rustc"
-          "rustfmt"
-          "rust-analyzer"
-        ];
-    in
-    {
-      packages = forAllSystems (
-        {
-          pkgs,
-          fenixPkgs,
-          ...
-        }:
-        let
+  outputs = {
+    nixpkgs,
+    fenix,
+    ...
+  }: let
+    systems = [
+      "x86_64-linux"
+      "aarch64-linux"
+      "aarch64-darwin"
+    ];
+    index = {
+      scripts = {
+        e2e = ./e2e/main.nix;
+        write-direnv-script-bins = ./scripts/write-direnv-script-bins/main.nix;
+      };
+    };
+
+    forAllSystems = f:
+      nixpkgs.lib.genAttrs systems (
+        system: let
+          pkgs = nixpkgs.legacyPackages.${system};
+          toolchainFor = fenixPkgs:
+            fenixPkgs.stable.withComponents [
+              "cargo"
+              "clippy"
+              "rust-src"
+              "rustc"
+              "rustfmt"
+              "rust-analyzer"
+            ];
           toolchain = toolchainFor fenixPkgs;
           rustPlatform = pkgs.makeRustPlatform {
             cargo = toolchain;
             rustc = toolchain;
           };
-        in
-        rec {
+
+          fenixPkgs = fenix.packages.${system};
           reach = rustPlatform.buildRustPackage {
             pname = "reach";
-            version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
+            version = (fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
             src = ./.;
             cargoLock.lockFile = ./Cargo.lock;
             cargoBuildFlags = [
@@ -90,24 +61,41 @@
               mainProgram = "reach";
             };
           };
-          default = reach;
-        }
+
+          deps = {inherit pkgs reach toolchain;};
+        in
+          f (deps
+            // {
+              scripts = builtins.mapAttrs (_: path: import path deps) index.scripts;
+            })
       );
+  in {
+    packages = forAllSystems (
+      {reach, ...}: {
+        inherit reach;
+        default = reach;
+      }
+    );
 
-      devShells = forAllSystems (
-        { pkgs, fenixPkgs, ... }:
-        {
-          default = pkgs.mkShell {
-            packages = [
-              (toolchainFor fenixPkgs)
-              pkgs.cargo-nextest
-            ];
-          };
-        }
-      );
+    legacyPackages = forAllSystems ({scripts, ...}: {inherit scripts;});
 
-      formatter = forAllSystems ({ pkgs, ... }: pkgs.nixfmt-rfc-style);
+    devShells = forAllSystems (
+      {
+        pkgs,
+        toolchain,
+        ...
+      }: {
+        default = pkgs.mkShell {
+          packages = [
+            toolchain
+            pkgs.cargo-nextest
+          ];
+        };
+      }
+    );
 
-      scripts = forAllSystems ({ scripts, ... }: scripts);
-    };
+    inherit index;
+
+    formatter = forAllSystems ({pkgs, ...}: pkgs.alejandra);
+  };
 }

@@ -26,6 +26,17 @@ src/main.rs=src/graph.rs
 
 Each line is one edge, `from=to`. Paths are relative to the current directory. Lines are sorted. Each file is read once, so import cycles do not repeat.
 
+### Help and version
+
+```shell-session
+$ reach --help
+$ reach --version
+```
+
+`--help` (`-h`) prints the help text and `--version` (`-V`) prints the version. Both print to `stderr` and exit with a non-zero code.
+
+Reach prints only the graph to `stdout`. Errors, warnings and help text go to `stderr`.
+
 ### Rust (WIP)
 
 Reach follows `mod` declarations. In `src/main.rs`, `mod cli;` resolves to `src/cli.rs` or `src/cli/mod.rs`. In `src/graph.rs`, `mod node;` resolves to `src/graph/node.rs` or `src/graph/node/mod.rs`.
