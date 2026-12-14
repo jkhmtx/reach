@@ -1,4 +1,5 @@
 use clap::Parser;
+use std::io::Write;
 
 #[derive(Parser, Debug)]
 #[command(version, about)]
@@ -13,10 +14,19 @@ pub enum ReachParseError {
     Info(String),
 }
 
+fn format_key_value_pairs(graph: &reach_core::Graph) -> Result<String, String> {
+    let mut buf: Vec<u8> = Vec::new();
+    for (from, to) in graph.into_iter() {
+        writeln!(&mut buf, "{}={}", from, to).map_err(|e| format!("Failed to write: {e}\n"))?;
+    }
+
+    Ok(String::from_utf8_lossy_owned(buf))
+}
+
 impl ReachArgs {
     pub fn run(self) -> Result<String, String> {
-        // TODO
-        Ok("OK".to_string())
+        let graph = reach_core::Graph::try_from(self.path).expect("Stub");
+        format_key_value_pairs(&graph)
     }
 }
 
