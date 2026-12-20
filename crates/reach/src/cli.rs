@@ -1,6 +1,6 @@
 use crate::args::{ReachArgs, ReachParseError};
 
-type Run = Box<dyn FnOnce(ReachArgs) -> Result<String, String>>;
+type Run = Box<dyn FnOnce(ReachArgs) -> Result<Vec<u8>, String>>;
 
 pub struct Cli {
     run_impl: Run,
@@ -20,17 +20,17 @@ impl Cli {
             Ok(args) => match (self.run_impl)(args) {
                 Ok(text) => Outcome::Success { stdout: text },
                 Err(text) => Outcome::Failure {
-                    stderr: text,
+                    stderr: text.into_bytes(),
                     exit_code: 1,
                 },
             },
             Err(e) => match e {
                 ReachParseError::Clap(text) => Outcome::Failure {
-                    stderr: text,
+                    stderr: text.into_bytes(),
                     exit_code: 2,
                 },
                 ReachParseError::Info(text) => Outcome::Failure {
-                    stderr: text,
+                    stderr: text.into_bytes(),
                     exit_code: 126,
                 },
             },
@@ -40,8 +40,8 @@ impl Cli {
 
 /// Outcomes at this level must be successful and write to stdout, or unsuccessful and write to stderr
 pub enum Outcome {
-    Success { stdout: String },
-    Failure { stderr: String, exit_code: u8 },
+    Success { stdout: Vec<u8> },
+    Failure { stderr: Vec<u8>, exit_code: u8 },
 }
 
 impl Outcome {
@@ -51,13 +51,11 @@ impl Outcome {
         stderr: &mut impl std::io::Write,
     ) -> Result<i32, std::io::Error> {
         match self {
-            Outcome::Success { stdout: text } => stdout.write_all(text.as_bytes()).map(|_| 0),
+            Outcome::Success { stdout: text } => stdout.write_all(text).map(|_| 0),
             Outcome::Failure {
                 stderr: text,
                 exit_code,
-            } => stderr
-                .write_all(text.as_bytes())
-                .map(|_| i32::from(*exit_code)),
+            } => stderr.write_all(text).map(|_| i32::from(*exit_code)),
         }
     }
 }
@@ -137,7 +135,7 @@ mod tests {
         let args = args(["./path.rs"]);
 
         let outcome = Cli {
-            run_impl: Box::new(|_| Ok("OK".to_string())),
+            run_impl: Box::new(|_| Ok("OK".as_bytes().to_vec())),
         }
         .run(args);
 

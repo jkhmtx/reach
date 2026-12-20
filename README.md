@@ -8,6 +8,8 @@ From a single entrypoint, Reach walks the dependency graph and prints it to `std
 
 Reach supports Rust module declarations (WIP).
 
+Reach runs on Unix (Linux and macOS). Windows is not supported.
+
 ## Usage
 
 ### Print a graph to stdout (WIP)
@@ -24,7 +26,9 @@ src/main.rs=src/cli.rs
 src/main.rs=src/graph.rs
 ```
 
-Each line is one edge, `from=to`. Paths are relative to the current directory. Lines are sorted. Each file is read once, so import cycles do not repeat.
+Each line is one edge, `from=to`. Paths are relative to the current directory. Lines are sorted by the `from` path, then by the `to` path. Paths are compared by their bytes, the same order as `LC_ALL=C sort`. Each file is read once, so import cycles do not repeat.
+
+Paths are written as their raw bytes. A path that is not valid UTF-8 is written unchanged, so the output is not always valid UTF-8.
 
 ### Help and version
 

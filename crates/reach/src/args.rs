@@ -1,5 +1,4 @@
 use clap::Parser;
-use std::io::Write;
 
 #[derive(Parser, Debug)]
 #[command(version, about)]
@@ -14,19 +13,33 @@ pub enum ReachParseError {
     Info(String),
 }
 
-fn format_key_value_pairs(graph: &reach_core::Graph) -> Result<String, String> {
-    let mut buf: Vec<u8> = Vec::new();
-    for (from, to) in graph.into_iter() {
-        writeln!(&mut buf, "{}={}", from, to).map_err(|e| format!("Failed to write: {e}\n"))?;
+const EQ_BYTE: u8 = b'=';
+const NEWLINE_BYTE: u8 = b'\n';
+
+fn format_key_value_pairs(graph: &reach_core::Graph) -> Vec<u8> {
+    let mut bytes: Vec<u8> = Vec::new();
+
+    for (a, b) in graph.into_iter() {
+        let [a, b] = [a, b].map(|node| node.as_path().as_os_str().as_encoded_bytes());
+
+        bytes.extend_from_slice(a);
+        bytes.push(EQ_BYTE);
+        bytes.extend_from_slice(b);
+        bytes.push(NEWLINE_BYTE);
     }
 
-    Ok(String::from_utf8_lossy_owned(buf))
+    bytes
 }
 
 impl ReachArgs {
-    pub fn run(self) -> Result<String, String> {
-        let graph = reach_core::Graph::try_from(self.path).expect("Stub");
-        format_key_value_pairs(&graph)
+    pub fn run(self) -> Result<Vec<u8>, String> {
+        let graph =
+            reach_core::Graph::walk(self.path, &reach_core::test_utils::StaticImports::default())
+                .map_err(|e| match e {
+                reach_core::GraphError::ReadError(_path_buf, _error) => "TODO!".to_string(),
+            })?;
+
+        Ok(format_key_value_pairs(&graph))
     }
 }
 
@@ -44,5 +57,101 @@ impl TryFrom<Vec<std::ffi::OsString>> for ReachArgs {
                 _ => ReachParseError::Clap(text),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use reach_core::{Graph, test_utils::StaticImports};
+
+    use crate::args::format_key_value_pairs;
+
+    // Each edge is one `from=to` line.
+    #[test]
+    fn kvp_writes_one_from_to_line_per_edge() {
+        let graph = Graph::walk(
+            std::path::PathBuf::from("src/main.rs"),
+            &StaticImports::new(std::collections::HashMap::from([(
+                StaticImports::path("src/main.rs"),
+                vec![
+                    StaticImports::path("src/graph/node.rs"),
+                    StaticImports::path("src/graph.rs"),
+                ],
+            )])),
+        )
+        .unwrap();
+
+        let actual = format_key_value_pairs(&graph);
+
+        let expected = [
+            b"src/main.rs=src/graph.rs\n".as_slice(),
+            b"src/main.rs=src/graph/node.rs\n".as_slice(),
+        ]
+        .join("".as_bytes());
+
+        assert_eq!(
+            actual,
+            expected,
+            "actual: {} \\\\ expected: {}",
+            actual.escape_ascii(),
+            expected.escape_ascii(),
+        );
+    }
+
+    // Empty graph - nothing to write!
+    #[test]
+    fn kvp_empty_graph_writes_nothing() {
+        let graph = Graph::walk(
+            std::path::PathBuf::from("src/main.rs"),
+            &StaticImports::new(std::collections::HashMap::from([(
+                StaticImports::path("src/main.rs"),
+                vec![],
+            )])),
+        )
+        .unwrap();
+
+        let actual = format_key_value_pairs(&graph);
+
+        let expected = b"";
+
+        assert_eq!(
+            actual,
+            expected,
+            "actual: {} \\\\ expected: {}",
+            actual.escape_ascii(),
+            expected.escape_ascii(),
+        );
+    }
+
+    // A non-UTF-8 path is written without replacement characters.
+    #[test]
+    fn kvp_non_utf8_path_is_not_lossy() {
+        let graph = Graph::walk(
+            std::path::PathBuf::from("src/main.rs"),
+            &StaticImports::new(std::collections::HashMap::from([(
+                StaticImports::path("src/main.rs"),
+                vec![
+                    StaticImports::non_utf8(b"src/\xff.rs"),
+                    StaticImports::non_utf8(b"lib/\xff.rs"),
+                ],
+            )])),
+        )
+        .unwrap();
+
+        let actual = format_key_value_pairs(&graph);
+
+        let expected = [
+            b"src/main.rs=lib/\xff.rs\n".as_slice(),
+            b"src/main.rs=src/\xff.rs\n".as_slice(),
+        ]
+        .join("".as_bytes());
+
+        assert_eq!(
+            actual,
+            expected,
+            "actual: {} \\\\ expected: {}",
+            actual.escape_ascii(),
+            expected.escape_ascii(),
+        );
     }
 }
