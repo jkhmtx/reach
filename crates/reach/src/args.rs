@@ -36,7 +36,9 @@ impl ReachArgs {
         let graph =
             reach_core::Graph::walk(self.path, &reach_core::test_utils::StaticImports::default())
                 .map_err(|e| match e {
-                reach_core::GraphError::ReadError(_path_buf, _error) => "TODO!".to_string(),
+                reach_core::GraphError::ReadError(path_buf, error) => {
+                    format!("Unable to read file '{}': {}", path_buf.display(), error)
+                }
             })?;
 
         Ok(format_key_value_pairs(&graph))

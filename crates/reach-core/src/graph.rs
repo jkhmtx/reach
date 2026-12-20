@@ -1,4 +1,8 @@
-use crate::{GraphError, Imports, Node, edge::Edge, walker::Walker};
+use crate::{
+    GraphError, Imports, Node,
+    edge::Edge,
+    walker::{OrderedEdgeHashSet, Walker},
+};
 
 pub struct Graph {
     pub(crate) edges: Vec<Edge>,
@@ -16,7 +20,7 @@ impl Graph {
     /// For a list of known error cases, see: [`Node`]
     pub fn walk(entrypoint: std::path::PathBuf, imports: &dyn Imports) -> Result<Self, GraphError> {
         let nodes = Vec::new();
-        let edges = Vec::new();
+        let edges = OrderedEdgeHashSet::default();
 
         let mut walker = Walker {
             imports,
@@ -181,6 +185,34 @@ mod tests {
                         StaticImports::path("src/graph/node.rs"),
                         StaticImports::path("src/graph.rs"),
                     ],
+                ),
+                (
+                    StaticImports::path("src/graph.rs"),
+                    vec![StaticImports::path("src/graph/node.rs")],
+                ),
+            ])),
+        )
+        .unwrap();
+
+        let actual = graph.into_iter().collect::<Vec<_>>();
+
+        assert_eq!(expected, actual);
+    }
+
+    #[test]
+    fn edges_are_deduped() {
+        let edges = [(
+            Node::Ok(StaticImports::path("src/graph.rs")),
+            Node::Ok(StaticImports::path("src/graph/node.rs")),
+        )];
+
+        let expected = edges.iter().map(|(a, b)| (a, b)).collect::<Vec<_>>();
+        let graph = Graph::walk(
+            StaticImports::path("src/graph.rs"),
+            &StaticImports::new(std::collections::HashMap::from([
+                (
+                    StaticImports::path("src/graph.rs"),
+                    vec![StaticImports::path("src/graph/node.rs")],
                 ),
                 (
                     StaticImports::path("src/graph.rs"),
